@@ -1,6 +1,7 @@
 package dev.cjinghong.mcpm.core
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Contextual
 import java.util.*
 
 enum class Side { YES, NO; companion object { fun from(s: String) = values().first { it.name.equals(s, true) } } }
@@ -27,7 +28,7 @@ data class Market(
 @Serializable
 data class Position(
     val marketId: String,
-    val owner: UUID,
+    @Contextual val owner: UUID,
     var yes: Int = 0,
     var no: Int = 0,
 )

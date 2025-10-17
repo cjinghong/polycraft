@@ -1,6 +1,6 @@
 plugins {
     kotlin("jvm") version "1.9.24"
-    id("com.github.johnrengelman.shadow") version "8.1.1"
+    kotlin("plugin.serialization") version "1.9.24"
 }
 
 group = "dev.cjinghong"
@@ -18,7 +18,7 @@ dependencies {
 }
 
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
 }
 
 tasks {
@@ -26,10 +26,8 @@ tasks {
         val props = mapOf("version" to project.version.toString())
         filesMatching("plugin.yml") { expand(props) }
     }
-    shadowJar {
-        archiveClassifier.set("")
-        minimize()
-        relocate("kotlinx.serialization", "dev.cjinghong.mcpm.libs.kotlinx.serialization")
+    jar {
+        from(configurations.runtimeClasspath.get().map { if (it.isDirectory) it else zipTree(it) })
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }
-    build { dependsOn(shadowJar) }
 }

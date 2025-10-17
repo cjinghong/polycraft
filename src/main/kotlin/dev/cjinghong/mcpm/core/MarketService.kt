@@ -112,7 +112,7 @@ class MarketService(private val engine: Engine, private val store: Persistence) 
 @kotlinx.serialization.Serializable
 data class PositionView(
     val marketId: String,
-    val owner: UUID,
+    @kotlinx.serialization.Contextual val owner: UUID,
     val yes: Int,
     val no: Int,
     val pnl: Int,
