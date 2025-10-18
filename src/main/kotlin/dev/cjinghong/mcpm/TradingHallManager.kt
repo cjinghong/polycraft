@@ -11,10 +11,12 @@ import org.bukkit.World
 import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
 import org.bukkit.block.data.Directional
+import org.bukkit.block.data.BlockData
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
+import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.ItemMeta
@@ -23,6 +25,7 @@ import org.bukkit.plugin.Plugin
 class TradingHallManager(private val plugin: Plugin, private val markets: MarketService) : Listener {
     private val tradingHalls: MutableMap<String, TradingHall> = mutableMapOf()
     private val marketBlocks: MutableMap<Location, String> = mutableMapOf() // Location -> Market ID
+    private val protectedBlocks = mutableSetOf<Location>() // Blocks that cannot be broken
 
     data class TradingHall(
         val id: String,
@@ -33,7 +36,8 @@ class TradingHallManager(private val plugin: Plugin, private val markets: Market
 
     fun createTradingHall(player: Player, hallId: String, question: String): TradingHall {
         val center = player.location.clone()
-        center.y = center.world.getHighestBlockYAt(center.blockX, center.blockZ).toDouble()
+        // Place the trading hall 3 blocks above the highest block to ensure it's above ground
+        center.y = center.world.getHighestBlockYAt(center.blockX, center.blockZ).toDouble() + 3
         
         // Create the market first
         val marketId = hallId // Use hall ID as market ID
@@ -61,7 +65,7 @@ class TradingHallManager(private val plugin: Plugin, private val markets: Market
         for (x in -7..7) {
             for (z in -7..7) {
                 val block = world.getBlockAt(center.x.toInt() + x, center.y.toInt() - 1, center.z.toInt() + z)
-                block.type = Material.SMOOTH_STONE
+                setUnbreakableBlock(block, Material.SMOOTH_STONE)
             }
         }
         
@@ -71,7 +75,7 @@ class TradingHallManager(private val plugin: Plugin, private val markets: Market
                 for (z in -7..7) {
                     if (x == -7 || x == 7 || z == -7 || z == 7) {
                         val block = world.getBlockAt(center.x.toInt() + x, center.y.toInt() + y, center.z.toInt() + z)
-                        block.type = Material.SMOOTH_STONE
+                        setUnbreakableBlock(block, Material.SMOOTH_STONE)
                     }
                 }
             }
@@ -87,9 +91,15 @@ class TradingHallManager(private val plugin: Plugin, private val markets: Market
         for (x in -6..6 step 3) {
             for (z in -6..6 step 3) {
                 val block = world.getBlockAt(center.x.toInt() + x, center.y.toInt() + 4, center.z.toInt() + z)
-                block.type = Material.GLOWSTONE
+                setUnbreakableBlock(block, Material.GLOWSTONE)
             }
         }
+    }
+
+    private fun setUnbreakableBlock(block: Block, material: Material) {
+        block.type = material
+        // Add this block to the protected blocks set
+        protectedBlocks.add(block.location)
     }
 
 
@@ -102,21 +112,22 @@ class TradingHallManager(private val plugin: Plugin, private val markets: Market
         
         // Create a lectern with the market info
         block.type = Material.LECTERN
+        protectedBlocks.add(block.location)
         
-        // Set up the lectern to face inward
+        // Set up the lectern to face toward the entrance (north)
         val lecternData = block.blockData as Directional
-        val direction = when {
-            location.z < 0 -> BlockFace.SOUTH
-            location.z > 0 -> BlockFace.NORTH
-            location.x > 0 -> BlockFace.WEST
-            else -> BlockFace.EAST
-        }
-        lecternData.facing = direction
+        lecternData.facing = BlockFace.NORTH
         block.blockData = lecternData
         
-        // Add a sign above with market info
+        // Add a wall sign above with market info
         val signBlock = world.getBlockAt(location.x.toInt(), location.y.toInt() + 1, location.z.toInt())
-        signBlock.type = Material.OAK_SIGN
+        signBlock.type = Material.OAK_WALL_SIGN
+        protectedBlocks.add(signBlock.location)
+
+        // Set up the wall sign to face the same direction as the lectern
+        val signData = signBlock.blockData as Directional
+        signData.facing = BlockFace.NORTH
+        signBlock.blockData = signData
         
         // Set up the sign with market information
         val signState = signBlock.state as org.bukkit.block.Sign
@@ -174,8 +185,10 @@ class TradingHallManager(private val plugin: Plugin, private val markets: Market
             for (x in -8..8) {
                 for (z in -8..8) {
                     val block = world.getBlockAt(center.x.toInt() + x, center.y.toInt() + y, center.z.toInt() + z)
-                    if (block.type == Material.SMOOTH_STONE || block.type == Material.GLOWSTONE) {
+                    if (block.type == Material.SMOOTH_STONE || block.type == Material.GLOWSTONE || block.type == Material.LECTERN || block.type == Material.OAK_WALL_SIGN) {
                         block.type = Material.AIR
+                        // Remove from protected blocks set
+                        protectedBlocks.remove(block.location)
                     }
                 }
             }
@@ -238,6 +251,15 @@ class TradingHallManager(private val plugin: Plugin, private val markets: Market
         }
     }
 
+    @EventHandler
+    fun onBlockBreak(event: BlockBreakEvent) {
+        val location = event.block.location
+        if (protectedBlocks.contains(location)) {
+            event.isCancelled = true
+            event.player.sendMessage("${ChatColor.RED}You cannot break this block! It's part of a trading hall.")
+        }
+    }
+
     fun updateMarketDisplay(marketId: String) {
         // Find the location for this market and update its display
         marketBlocks.entries.find { it.value == marketId }?.let { (location, _) ->
@@ -245,7 +267,7 @@ class TradingHallManager(private val plugin: Plugin, private val markets: Market
             
             // Update the sign above the lectern
             val signBlock = location.world.getBlockAt(location.x.toInt(), location.y.toInt() + 1, location.z.toInt())
-            if (signBlock.type == Material.OAK_SIGN) {
+            if (signBlock.type == Material.OAK_WALL_SIGN) {
                 val signState = signBlock.state as org.bukkit.block.Sign
                 signState.setLine(0, "§6${market.id}")
                 signState.setLine(1, "§e${market.question.take(15)}${if (market.question.length > 15) "..." else ""}")
