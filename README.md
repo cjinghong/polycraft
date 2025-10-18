@@ -13,7 +13,7 @@ A Minecraft plugin that creates interactive prediction markets using trading hal
 
 ## Screenshots
 
-*Coming soon - add screenshots of trading halls and market displays*
+https://x.com/i/status/1979463861339328938
 
 ## Installation
 
