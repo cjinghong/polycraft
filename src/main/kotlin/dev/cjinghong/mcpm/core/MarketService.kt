@@ -1,5 +1,6 @@
 package dev.cjinghong.mcpm.core
 
+import kotlinx.serialization.Serializable
 import dev.cjinghong.mcpm.core.engines.Engine
 import dev.cjinghong.mcpm.core.engines.TradeResult
 import org.bukkit.Bukkit
@@ -10,6 +11,11 @@ import java.util.*
 
 class MarketService(private val engine: Engine, private val store: Persistence) {
     private var db: Db = Db()
+    private var onMarketUpdate: ((String) -> Unit)? = null
+    
+    fun setMarketUpdateCallback(callback: (String) -> Unit) {
+        onMarketUpdate = callback
+    }
 
     fun load() { db = store.load() }
     fun save() { store.save(db) }
@@ -34,6 +40,7 @@ class MarketService(private val engine: Engine, private val store: Persistence) 
         val pos = db.positions.getOrPut(key(id, uuid)) { Position(id, uuid) }
         if (side == Side.YES) pos.yes += shares else pos.no += shares
         save()
+        onMarketUpdate?.invoke(id)
         return engine.buy(m, side, 0).copy(cost = emeraldsPaid, avgPrice = engine.price(m, side)) // reflect latest price
     }
 
@@ -48,12 +55,24 @@ class MarketService(private val engine: Engine, private val store: Persistence) 
         depositEmeralds(player, result.proceeds)
         if (side == Side.YES) pos.yes -= shares else pos.no -= shares
         save()
+        onMarketUpdate?.invoke(id)
         return result
     }
 
     fun position(uuid: UUID, id: String): PositionView {
         val pos = db.positions.getOrPut(key(id, uuid)) { Position(id, uuid) }
         return PositionView(pos.marketId, pos.owner, pos.yes, pos.no, pnl = 0)
+    }
+
+    fun getBalance(uuid: UUID): Int {
+        return db.ledger.emeralds[uuid.toString()] ?: 0
+    }
+
+    fun getPrices(marketId: String): Pair<Double, Double> {
+        val market = require(marketId)
+        val yesPrice = engine.price(market, Side.YES)
+        val noPrice = engine.price(market, Side.NO)
+        return Pair(yesPrice, noPrice)
     }
 
     fun resolve(id: String, winner: Side): Market {
@@ -109,10 +128,11 @@ class MarketService(private val engine: Engine, private val store: Persistence) 
     private fun player(uuid: UUID) = Bukkit.getPlayer(uuid)
 }
 
-@kotlinx.serialization.Serializable
+@Serializable
 data class PositionView(
     val marketId: String,
-    @kotlinx.serialization.Contextual val owner: UUID,
+    @Serializable(with = UUIDSerializer::class)
+    val owner: UUID,
     val yes: Int,
     val no: Int,
     val pnl: Int,

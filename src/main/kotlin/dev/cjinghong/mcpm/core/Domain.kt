@@ -28,7 +28,8 @@ data class Market(
 @Serializable
 data class Position(
     val marketId: String,
-    @Contextual val owner: UUID,
+    @Serializable(with = UUIDSerializer::class)
+    val owner: UUID,
     var yes: Int = 0,
     var no: Int = 0,
 )

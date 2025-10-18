@@ -2,17 +2,19 @@ name: PredictionMarket
 main: dev.cjinghong.mcpm.PredictionMarketPlugin
 version: "${version}"
 author: cjinghong
-api: "1.20"
+api: "1.21"
+api-version: 1.21
 description: Polymarket-style prediction market with AMM in Minecraft
 commands:
-  pm:
-    description: Prediction market commands
-    usage: "/pm help"
-    permission: pm.use
+  tradinghall:
+    description: Trading hall management commands
+    usage: "/tradinghall help"
+    permission: pm.admin
+    aliases: [th, hall]
 permissions:
   pm.use:
-    description: Use prediction market commands
+    description: Use trading halls
     default: true
   pm.admin:
-    description: Resolve markets and admin actions
+    description: Create trading halls and manage markets
     default: op

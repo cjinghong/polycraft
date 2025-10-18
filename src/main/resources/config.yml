@@ -1,0 +1,2 @@
+# Default config for PredictionMarket
+b: 30.0   # LMSR liquidity parameter (higher = smoother prices)
